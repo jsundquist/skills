@@ -1160,6 +1160,12 @@ set -uo pipefail
 repo="${1:?usage: drift-check.sh OWNER/REPO}"
 failures=0
 
+# Fail fast on a missing, expired or underprivileged token instead of reporting every check as drift
+if ! gh api "repos/$repo" --silent 2>/dev/null; then
+  echo "ERROR  cannot read $repo: GH_TOKEN is missing, expired or has no access to this repo" >&2
+  exit 2
+fi
+
 check() { # description, expected, actual
   if [ "$2" = "$3" ]; then
     echo "ok     $1"
@@ -1277,6 +1283,7 @@ Turn one setting off on purpose (for example `gh api -X PATCH repos/(repo) -F ha
    - Resource owner: you. Repository access: **only** this repo. Expiration: 90 days.
    - Repository permissions, all read-only: **Administration**, **Secrets**, **Webhooks**, **Contents**. Metadata is read-only by default.
    - If a check later reports a 403, the token is missing a permission. Add the one it names.
+   - A fine-grained token only works on the repos selected when it was created. Create one token per repo. A repo with no `DRIFT_TOKEN` secret, or a token scoped to another repo, makes the script stop with `ERROR  cannot read ...`.
 2. Create the environment, restrict it to the default branch, and store the token in it:
 
 ```bash
@@ -1317,6 +1324,8 @@ jobs:
 ```
 
 The workflow only runs on a schedule or by hand, never on a pull request, and it is not made required.
+
+The read-only token cannot see the four merge settings (squash on, merge commits off, rebase off, delete branch on merge), so the scheduled run prints `skip` for them. Re-check those by hand with the 6.1 script as the repo owner.
 
 **Verify.**
 
